@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>十字路口交通流 3D 可视化</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        #ui-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 20px;
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            min-width: 280px;
+        }
+
+        #ui-overlay h1 {
+            font-size: 1.4rem;
+            margin-bottom: 15px;
+            color: #4fc3f7;
+            text-shadow: 0 0 10px rgba(79, 195, 247, 0.5);
+        }
+
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            margin: 8px 0;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 6px;
+        }
+
+        .status-label {
+            color: #b0bec5;
+            font-size: 0.9rem;
+        }
+
+        .status-value {
+            font-weight: 600;
+            color: #fff;
+        }
+
+        .traffic-light-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-left: 8px;
+            box-shadow: 0 0 10px currentColor;
+        }
+
+        .traffic-light-indicator.green {
+            background: #4caf50;
+            color: #4caf50;
+        }
+
+        .traffic-light-indicator.yellow {
+            background: #ffeb3b;
+            color: #ffeb3b;
+        }
+
+        .traffic-light-indicator.red {
+            background: #f44336;
+            color: #f44336;
+        }
+
+        #connection-status {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .connected {
+            background: rgba(76, 175, 80, 0.8);
+            color: white;
+        }
+
+        .disconnected {
+            background: rgba(244, 67, 54, 0.8);
+            color: white;
+        }
+
+        .connecting {
+            background: rgba(255, 152, 0, 0.8);
+            color: white;
+        }
+
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            z-index: 100;
+        }
+
+        button {
+            padding: 12px 24px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        #legend {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 15px;
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            z-index: 100;
+        }
+
+        #legend h3 {
+            color: #4fc3f7;
+            margin-bottom: 10px;
+            font-size: 1rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+            color: #b0bec5;
+            font-size: 0.85rem;
+        }
+
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 4px;
+            margin-right: 8px;
+        }
+
+        .control-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 20px;
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            z-index: 100;
+            min-width: 280px;
+            color: white;
+            max-height: calc(100vh - 40px);
+            overflow-y: auto;
+        }
+
+        .control-panel h2 {
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+            color: #4fc3f7;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-group {
+            margin-bottom: 18px;
+        }
+
+        .control-group:last-child {
+            margin-bottom: 0;
+        }
+
+        .control-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+            color: #b0bec5;
+        }
+
+        .control-value {
+            font-weight: 600;
+            color: #4fc3f7;
+            background: rgba(79, 195, 247, 0.1);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.85rem;
+        }
+
+        .control-slider {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .control-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.5);
+            transition: transform 0.2s;
+        }
+
+        .control-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .control-slider::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.5);
+        }
+
+        .control-desc {
+            font-size: 0.75rem;
+            color: #78909c;
+            margin-top: 6px;
+            line-height: 1.4;
+        }
+
+        .panel-toggle {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            transition: all 0.3s;
+        }
+
+        .panel-toggle:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .control-panel.collapsed .control-content {
+            display: none;
+        }
+
+        .control-panel.collapsed {
+            min-height: auto;
+            padding: 15px;
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 1.5rem;
+            z-index: 200;
+        }
+
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top: 4px solid #4fc3f7;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div id="ui-overlay">
+        <h1>🚦 十字路口交通流模拟</h1>
+        <div class="status-item">
+            <span class="status-label">车辆总数</span>
+            <span class="status-value" id="car-count">0</span>
+        </div>
+        <div class="status-item">
+            <span class="status-label">东西向信号灯</span>
+            <span class="status-value">
+                <span id="east-west-light" class="traffic-light-indicator red"></span>
+                <span id="east-west-status">红灯</span>
+            </span>
+        </div>
+        <div class="status-item">
+            <span class="status-label">南北向信号灯</span>
+            <span class="status-value">
+                <span id="north-south-light" class="traffic-light-indicator green"></span>
+                <span id="north-south-status">绿灯</span>
+            </span>
+        </div>
+        <div class="status-item">
+            <span class="status-label">模拟时间</span>
+            <span class="status-value" id="sim-time">0s</span>
+        </div>
+        <div class="status-item">
+            <span class="status-label">模型</span>
+            <span class="status-value">NaSch 元胞自动机</span>
+        </div>
+        <div class="status-item">
+            <span class="status-label">渲染模式</span>
+            <span class="status-value">InstancedMesh</span>
+        </div>
+        <div class="status-item">
+            <span class="status-label">帧率 (FPS)</span>
+            <span class="status-value" id="fps">60</span>
+        </div>
+    </div>
+
+    <div id="connection-status" class="connecting">连接中...</div>
+
+    <div id="controls">
+        <button id="btn-reset">🔄 重置模拟</button>
+        <button id="btn-camera">🎥 切换视角</button>
+    </div>
+
+    <div id="control-panel" class="control-panel">
+        <button class="panel-toggle" id="panel-toggle">−</button>
+        <h2>⚙️ 参数控制</h2>
+        <div class="control-content">
+            <div class="control-group">
+                <div class="control-label">
+                    <span>🚗 最大速度</span>
+                    <span class="control-value" id="val-max-velocity">5</span>
+                </div>
+                <input type="range" class="control-slider" id="slider-max-velocity" 
+                       min="1" max="10" value="5" step="1">
+                <div class="control-desc">车辆在道路上行驶的最高速度（格/步）</div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label">
+                    <span>🎲 随机慢化概率</span>
+                    <span class="control-value" id="val-slowdown-prob">0.30</span>
+                </div>
+                <input type="range" class="control-slider" id="slider-slowdown-prob" 
+                       min="0" max="1" value="0.3" step="0.05">
+                <div class="control-desc">驾驶员随机减速的概率，影响交通流畅度</div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label">
+                    <span>🚦 车辆生成率</span>
+                    <span class="control-value" id="val-spawn-rate">0.40</span>
+                </div>
+                <input type="range" class="control-slider" id="slider-spawn-rate" 
+                       min="0" max="1" value="0.4" step="0.05">
+                <div class="control-desc">每步生成新车辆的概率，控制交通密度</div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label">
+                    <span>⏱️ 信号灯周期</span>
+                    <span class="control-value" id="val-light-duration">30</span>
+                </div>
+                <input type="range" class="control-slider" id="slider-light-duration" 
+                       min="10" max="120" value="30" step="5">
+                <div class="control-desc">红绿灯切换的总周期（步）</div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label">
+                    <span>🟡 黄灯时长</span>
+                    <span class="control-value" id="val-yellow-duration">5</span>
+                </div>
+                <input type="range" class="control-slider" id="slider-yellow-duration" 
+                       min="1" max="10" value="5" step="1">
+                <div class="control-desc">黄灯持续的时间（步）</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="legend">
+        <h3>📋 图例</h3>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #555;"></div>
+            <span>道路</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #2e7d32;"></div>
+            <span>草地</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #fff;"></div>
+            <span>车道线</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #f44336;"></div>
+            <span>车辆</span>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+    
+    <script>
+        class TrafficVisualization {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.controls = null;
+                this.trafficLights = {};
+                this.connected = false;
+                this.ws = null;
+                this.startTime = Date.now();
+                this.cameraMode = 0;
+                
+                this.ROAD_LENGTH = 40;
+                this.ROAD_WIDTH = 4;
+                this.CAR_SIZE = 0.8;
+                this.MAX_INSTANCES = 200;
+                
+                this.carData = new Map();
+                this.instancedMeshes = new Map();
+                this.colorList = [
+                    '#e74c3c', '#3498db', '#2ecc71', '#f39c12', '#9b59b6',
+                    '#1abc9c', '#e67e22', '#34495e', '#95a5a6', '#d35400'
+                ];
+                this.colorHex = {};
+                this.colorList.forEach(c => this.colorHex[c] = parseInt(c.replace('#', '0x'), 16));
+                
+                this.fps = 0;
+                this.frameCount = 0;
+                this.lastFpsUpdate = Date.now();
+                
+                this.currentParams = {
+                    max_velocity: 5,
+                    slowdown_prob: 0.3,
+                    spawn_rate: 0.4,
+                    traffic_light_duration: 30,
+                    yellow_duration: 5
+                };
+                this.paramUpdateTimeout = null;
+                
+                this.init();
+                this.connectWebSocket();
+                this.animate();
+                this.setupEventListeners();
+                this.setupControlPanel();
+            }
+
+            init() {
+                const container = document.getElementById('canvas-container');
+                
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x87ceeb);
+                this.scene.fog = new THREE.Fog(0x87ceeb, 50, 150);
+                
+                this.camera = new THREE.PerspectiveCamera(
+                    60,
+                    window.innerWidth / window.innerHeight,
+                    0.1,
+                    1000
+                );
+                this.setCameraPosition(0);
+                
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(window.devicePixelRatio);
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                container.appendChild(this.renderer.domElement);
+                
+                this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true;
+                this.controls.dampingFactor = 0.05;
+                this.controls.maxPolarAngle = Math.PI / 2.1;
+                this.controls.minDistance = 10;
+                this.controls.maxDistance = 80;
+                
+                this.setupLighting();
+                this.createEnvironment();
+                this.createTrafficLights();
+                this.initInstancedMeshes();
+                
+                window.addEventListener('resize', () => this.onWindowResize());
+            }
+
+            setCameraPosition(mode) {
+                switch(mode) {
+                    case 0:
+                        this.camera.position.set(40, 40, 40);
+                        break;
+                    case 1:
+                        this.camera.position.set(0, 60, 0.1);
+                        break;
+                    case 2:
+                        this.camera.position.set(60, 10, 0);
+                        break;
+                }
+                this.camera.lookAt(0, 0, 0);
+            }
+
+            setupLighting() {
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+                this.scene.add(ambientLight);
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                directionalLight.position.set(50, 100, 50);
+                directionalLight.castShadow = true;
+                directionalLight.shadow.mapSize.width = 2048;
+                directionalLight.shadow.mapSize.height = 2048;
+                directionalLight.shadow.camera.near = 0.5;
+                directionalLight.shadow.camera.far = 500;
+                directionalLight.shadow.camera.left = -60;
+                directionalLight.shadow.camera.right = 60;
+                directionalLight.shadow.camera.top = 60;
+                directionalLight.shadow.camera.bottom = -60;
+                this.scene.add(directionalLight);
+                
+                const hemisphereLight = new THREE.HemisphereLight(0x87ceeb, 0x556b2f, 0.4);
+                this.scene.add(hemisphereLight);
+            }
+
+            createEnvironment() {
+                const groundGeometry = new THREE.PlaneGeometry(200, 200);
+                const groundMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x2e7d32,
+                    roughness: 0.8
+                });
+                const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+                ground.rotation.x = -Math.PI / 2;
+                ground.position.y = -0.1;
+                ground.receiveShadow = true;
+                this.scene.add(ground);
+                
+                this.createRoad(0, 0, this.ROAD_LENGTH * 2, this.ROAD_WIDTH, 0);
+                this.createRoad(0, 0, this.ROAD_WIDTH, this.ROAD_LENGTH * 2, Math.PI / 2);
+                
+                this.createRoadMarkings();
+                
+                for (let i = 0; i < 30; i++) {
+                    this.createTree(
+                        (Math.random() - 0.5) * 150,
+                        (Math.random() - 0.5) * 150
+                    );
+                }
+            }
+
+            createRoad(x, z, width, height, rotation) {
+                const roadGeometry = new THREE.PlaneGeometry(width, height);
+                const roadMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x333333,
+                    roughness: 0.9
+                });
+                const road = new THREE.Mesh(roadGeometry, roadMaterial);
+                road.rotation.x = -Math.PI / 2;
+                road.rotation.z = rotation;
+                road.position.set(x, 0.01, z);
+                road.receiveShadow = true;
+                this.scene.add(road);
+            }
+
+            createRoadMarkings() {
+                const lineMaterial = new THREE.MeshStandardMaterial({
+                    color: 0xffffff,
+                    roughness: 0.5
+                });
+                
+                for (let i = -this.ROAD_LENGTH; i < this.ROAD_LENGTH; i += 3) {
+                    if (Math.abs(i) < 3) continue;
+                    
+                    const lineH = new THREE.Mesh(
+                        new THREE.PlaneGeometry(1.5, 0.15),
+                        lineMaterial
+                    );
+                    lineH.rotation.x = -Math.PI / 2;
+                    lineH.position.set(i, 0.02, 0);
+                    this.scene.add(lineH);
+                    
+                    const lineV = new THREE.Mesh(
+                        new THREE.PlaneGeometry(0.15, 1.5),
+                        lineMaterial
+                    );
+                    lineV.rotation.x = -Math.PI / 2;
+                    lineV.position.set(0, 0.02, i);
+                    this.scene.add(lineV);
+                }
+            }
+
+            createTree(x, z) {
+                if (Math.abs(x) < this.ROAD_WIDTH / 2 + 3 && Math.abs(z) < this.ROAD_LENGTH + 3) return;
+                if (Math.abs(z) < this.ROAD_WIDTH / 2 + 3 && Math.abs(x) < this.ROAD_LENGTH + 3) return;
+                
+                const trunkGeometry = new THREE.CylinderGeometry(0.2, 0.3, 2, 8);
+                const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x8b4513 });
+                const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+                trunk.position.set(x, 1, z);
+                trunk.castShadow = true;
+                this.scene.add(trunk);
+                
+                const foliageGeometry = new THREE.SphereGeometry(1.5, 8, 8);
+                const foliageMaterial = new THREE.MeshStandardMaterial({ color: 0x228b22 });
+                const foliage = new THREE.Mesh(foliageGeometry, foliageMaterial);
+                foliage.position.set(x, 3.5, z);
+                foliage.castShadow = true;
+                this.scene.add(foliage);
+            }
+
+            createTrafficLights() {
+                const poleGeometry = new THREE.CylinderGeometry(0.1, 0.1, 6, 8);
+                const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
+                
+                const lightPositions = [
+                    { x: -6, z: -6, dir: 'east' },
+                    { x: 6, z: -6, dir: 'north' },
+                    { x: 6, z: 6, dir: 'west' },
+                    { x: -6, z: 6, dir: 'south' }
+                ];
+                
+                const lightColors = {
+                    red: 0xff0000,
+                    yellow: 0xffff00,
+                    green: 0x00ff00
+                };
+                
+                lightPositions.forEach(pos => {
+                    const pole = new THREE.Mesh(poleGeometry, poleMaterial);
+                    pole.position.set(pos.x, 3, pos.z);
+                    pole.castShadow = true;
+                    this.scene.add(pole);
+                    
+                    this.trafficLights[pos.dir] = {};
+                    
+                    ['red', 'yellow', 'green'].forEach((color, i) => {
+                        const lightGeometry = new THREE.SphereGeometry(0.25, 16, 16);
+                        const lightMaterial = new THREE.MeshStandardMaterial({
+                            color: lightColors[color],
+                            emissive: lightColors[color],
+                            emissiveIntensity: 0.5
+                        });
+                        const light = new THREE.Mesh(lightGeometry, lightMaterial);
+                        light.position.set(pos.x, 5.5 - i * 0.6, pos.z);
+                        light.visible = (color === 'red');
+                        this.scene.add(light);
+                        this.trafficLights[pos.dir][color] = light;
+                    });
+                });
+            }
+
+            updateTrafficLights(eastWestState, northSouthState) {
+                const stateMap = {
+                    'east': eastWestState,
+                    'west': eastWestState,
+                    'north': northSouthState,
+                    'south': northSouthState
+                };
+                
+                Object.keys(this.trafficLights).forEach(dir => {
+                    const state = stateMap[dir];
+                    ['red', 'yellow', 'green'].forEach(color => {
+                        this.trafficLights[dir][color].visible = (color === state);
+                        this.trafficLights[dir][color].material.emissiveIntensity = color === state ? 1 : 0;
+                    });
+                });
+                
+                this.updateLightUI('east-west', eastWestState);
+                this.updateLightUI('north-south', northSouthState);
+            }
+
+            updateLightUI(prefix, state) {
+                const indicator = document.getElementById(`${prefix}-light`);
+                const status = document.getElementById(`${prefix}-status`);
+                
+                indicator.className = `traffic-light-indicator ${state}`;
+                
+                const stateNames = {
+                    'red': '红灯',
+                    'yellow': '黄灯',
+                    'green': '绿灯'
+                };
+                status.textContent = stateNames[state] || state;
+            }
+
+            createMergedCarGeometry() {
+                const geometries = [];
+                
+                const bodyGeo = new THREE.BoxGeometry(
+                    this.CAR_SIZE,
+                    this.CAR_SIZE * 0.5,
+                    this.CAR_SIZE * 1.5
+                );
+                bodyGeo.translate(0, this.CAR_SIZE * 0.25, 0);
+                geometries.push(bodyGeo);
+                
+                const windowGeo = new THREE.BoxGeometry(
+                    this.CAR_SIZE * 0.7,
+                    this.CAR_SIZE * 0.25,
+                    this.CAR_SIZE * 0.8
+                );
+                windowGeo.translate(0, this.CAR_SIZE * 0.6, 0);
+                geometries.push(windowGeo);
+                
+                const wheelGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.1, 8);
+                wheelGeo.rotateZ(Math.PI / 2);
+                
+                const wheelPositions = [
+                    [this.CAR_SIZE * 0.4, 0.15, this.CAR_SIZE * 0.5],
+                    [-this.CAR_SIZE * 0.4, 0.15, this.CAR_SIZE * 0.5],
+                    [this.CAR_SIZE * 0.4, 0.15, -this.CAR_SIZE * 0.5],
+                    [-this.CAR_SIZE * 0.4, 0.15, -this.CAR_SIZE * 0.5]
+                ];
+                
+                wheelPositions.forEach(pos => {
+                    const wg = wheelGeo.clone();
+                    wg.translate(pos[0], pos[1], pos[2]);
+                    geometries.push(wg);
+                });
+                
+                const merged = THREE.BufferGeometryUtils.mergeBufferGeometries(geometries);
+                
+                geometries.forEach(g => g.dispose());
+                wheelGeo.dispose();
+                
+                return merged;
+            }
+
+            initInstancedMeshes() {
+                const carGeometry = this.createMergedCarGeometry();
+                
+                this.colorList.forEach(color => {
+                    const material = new THREE.MeshStandardMaterial({
+                        color: this.colorHex[color],
+                        metalness: 0.3,
+                        roughness: 0.4
+                    });
+                    
+                    const instancedMesh = new THREE.InstancedMesh(
+                        carGeometry,
+                        material,
+                        this.MAX_INSTANCES
+                    );
+                    instancedMesh.castShadow = true;
+                    instancedMesh.receiveShadow = true;
+                    instancedMesh.count = 0;
+                    instancedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+                    
+                    this.scene.add(instancedMesh);
+                    this.instancedMeshes.set(color, {
+                        mesh: instancedMesh,
+                        instances: [],
+                        dummy: new THREE.Object3D()
+                    });
+                });
+            }
+
+            updateCars(carsData) {
+                const currentCarIds = new Set(carsData.map(c => c.id));
+                
+                this.carData.forEach((data, id) => {
+                    if (!currentCarIds.has(id)) {
+                        this.carData.delete(id);
+                    }
+                });
+                
+                const rotationMap = {
+                    'east': Math.PI / 2,
+                    'west': -Math.PI / 2,
+                    'north': 0,
+                    'south': Math.PI
+                };
+                
+                carsData.forEach(carData => {
+                    if (this.carData.has(carData.id)) {
+                        const data = this.carData.get(carData.id);
+                        data.targetX = carData.x;
+                        data.targetZ = carData.z;
+                        data.velocity = carData.velocity;
+                    } else {
+                        this.carData.set(carData.id, {
+                            id: carData.id,
+                            x: carData.x,
+                            z: carData.z,
+                            targetX: carData.x,
+                            targetZ: carData.z,
+                            color: carData.color,
+                            direction: carData.direction,
+                            velocity: carData.velocity,
+                            rotation: rotationMap[carData.direction] || 0
+                        });
+                    }
+                });
+                
+                this.updateInstancedMeshes();
+                document.getElementById('car-count').textContent = this.carData.size;
+            }
+
+            updateInstancedMeshes() {
+                const colorBuckets = new Map();
+                
+                this.colorList.forEach(color => colorBuckets.set(color, []));
+                
+                this.carData.forEach(data => {
+                    if (colorBuckets.has(data.color)) {
+                        colorBuckets.get(data.color).push(data);
+                    }
+                });
+                
+                colorBuckets.forEach((cars, color) => {
+                    const instancedData = this.instancedMeshes.get(color);
+                    if (!instancedData) return;
+                    
+                    const { mesh, dummy } = instancedData;
+                    mesh.count = Math.min(cars.length, this.MAX_INSTANCES);
+                    
+                    for (let i = 0; i < mesh.count; i++) {
+                        const car = cars[i];
+                        dummy.position.set(car.x, 0, car.z);
+                        dummy.rotation.y = car.rotation;
+                        dummy.updateMatrix();
+                        mesh.setMatrixAt(i, dummy.matrix);
+                    }
+                    
+                    mesh.instanceMatrix.needsUpdate = true;
+                });
+            }
+
+            animateCarPositions() {
+                const speed = 0.15;
+                let needsUpdate = false;
+                
+                this.carData.forEach(data => {
+                    const dx = data.targetX - data.x;
+                    const dz = data.targetZ - data.z;
+                    
+                    if (Math.abs(dx) > 0.001 || Math.abs(dz) > 0.001) {
+                        data.x += dx * speed;
+                        data.z += dz * speed;
+                        needsUpdate = true;
+                    }
+                });
+                
+                if (needsUpdate) {
+                    this.updateInstancedMeshes();
+                }
+            }
+
+            connectWebSocket() {
+                this.updateConnectionStatus('connecting');
+                
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const wsUrl = `${protocol}//localhost:8765`;
+                
+                this.ws = new WebSocket(wsUrl);
+                
+                this.ws.onopen = () => {
+                    this.connected = true;
+                    this.updateConnectionStatus('connected');
+                    console.log('WebSocket connected');
+                };
+                
+                this.ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        this.handleStateUpdate(data);
+                    } catch (e) {
+                        console.error('Error parsing message:', e);
+                    }
+                };
+                
+                this.ws.onclose = () => {
+                    this.connected = false;
+                    this.updateConnectionStatus('disconnected');
+                    console.log('WebSocket disconnected. Reconnecting...');
+                    setTimeout(() => this.connectWebSocket(), 2000);
+                };
+                
+                this.ws.onerror = (error) => {
+                    console.error('WebSocket error:', error);
+                    this.updateConnectionStatus('disconnected');
+                };
+            }
+
+            handleStateUpdate(data) {
+                if (data.type === 'params' || data.type === 'params_updated') {
+                    this.updateUIFromParams(data);
+                    return;
+                }
+                
+                if (data.cars) {
+                    this.updateCars(data.cars);
+                }
+                if (data.traffic_lights) {
+                    this.updateTrafficLights(
+                        data.traffic_lights.east_west,
+                        data.traffic_lights.north_south
+                    );
+                }
+                
+                const elapsed = Math.floor((Date.now() - this.startTime) / 1000);
+                document.getElementById('sim-time').textContent = `${elapsed}s`;
+            }
+
+            updateConnectionStatus(status) {
+                const statusEl = document.getElementById('connection-status');
+                statusEl.className = status;
+                
+                const statusText = {
+                    'connected': '✅ 已连接',
+                    'disconnected': '❌ 已断开',
+                    'connecting': '⏳ 连接中...'
+                };
+                statusEl.textContent = statusText[status];
+            }
+
+            setupEventListeners() {
+                document.getElementById('btn-reset').addEventListener('click', () => {
+                    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+                        this.ws.send(JSON.stringify({ action: 'reset' }));
+                    }
+                    this.carData.clear();
+                    this.instancedMeshes.forEach(data => {
+                        data.mesh.count = 0;
+                        data.mesh.instanceMatrix.needsUpdate = true;
+                    });
+                    this.startTime = Date.now();
+                });
+                
+                document.getElementById('btn-camera').addEventListener('click', () => {
+                    this.cameraMode = (this.cameraMode + 1) % 3;
+                    this.setCameraPosition(this.cameraMode);
+                });
+            }
+
+            setupControlPanel() {
+                const panel = document.getElementById('control-panel');
+                const toggleBtn = document.getElementById('panel-toggle');
+                
+                toggleBtn.addEventListener('click', () => {
+                    panel.classList.toggle('collapsed');
+                    toggleBtn.textContent = panel.classList.contains('collapsed') ? '+' : '−';
+                });
+
+                const sliders = [
+                    { id: 'max-velocity', param: 'max_velocity', format: (v) => parseInt(v) },
+                    { id: 'slowdown-prob', param: 'slowdown_prob', format: (v) => parseFloat(v).toFixed(2) },
+                    { id: 'spawn-rate', param: 'spawn_rate', format: (v) => parseFloat(v).toFixed(2) },
+                    { id: 'light-duration', param: 'traffic_light_duration', format: (v) => parseInt(v) },
+                    { id: 'yellow-duration', param: 'yellow_duration', format: (v) => parseInt(v) }
+                ];
+
+                sliders.forEach(({ id, param, format }) => {
+                    const slider = document.getElementById(`slider-${id}`);
+                    const valueEl = document.getElementById(`val-${id}`);
+
+                    slider.addEventListener('input', (e) => {
+                        const value = parseFloat(e.target.value);
+                        valueEl.textContent = format(value);
+                        this.currentParams[param] = value;
+                        this.scheduleParamUpdate();
+                    });
+                });
+            }
+
+            scheduleParamUpdate() {
+                if (this.paramUpdateTimeout) {
+                    clearTimeout(this.paramUpdateTimeout);
+                }
+                this.paramUpdateTimeout = setTimeout(() => {
+                    this.sendParamsToServer();
+                }, 100);
+            }
+
+            sendParamsToServer() {
+                if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+                    this.ws.send(JSON.stringify({
+                        action: 'set_params',
+                        params: { ...this.currentParams }
+                    }));
+                }
+            }
+
+            updateUIFromParams(params) {
+                this.currentParams = { ...this.currentParams, ...params };
+
+                if (params.max_velocity !== undefined) {
+                    document.getElementById('slider-max-velocity').value = params.max_velocity;
+                    document.getElementById('val-max-velocity').textContent = params.max_velocity;
+                }
+                if (params.slowdown_prob !== undefined) {
+                    document.getElementById('slider-slowdown-prob').value = params.slowdown_prob;
+                    document.getElementById('val-slowdown-prob').textContent = params.slowdown_prob.toFixed(2);
+                }
+                if (params.spawn_rate !== undefined) {
+                    document.getElementById('slider-spawn-rate').value = params.spawn_rate;
+                    document.getElementById('val-spawn-rate').textContent = params.spawn_rate.toFixed(2);
+                }
+                if (params.traffic_light_duration !== undefined) {
+                    document.getElementById('slider-light-duration').value = params.traffic_light_duration;
+                    document.getElementById('val-light-duration').textContent = params.traffic_light_duration;
+                }
+                if (params.yellow_duration !== undefined) {
+                    document.getElementById('slider-yellow-duration').value = params.yellow_duration;
+                    document.getElementById('val-yellow-duration').textContent = params.yellow_duration;
+                }
+            }
+
+            onWindowResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                this.animateCarPositions();
+                this.controls.update();
+                this.renderer.render(this.scene, this.camera);
+                
+                this.frameCount++;
+                const now = Date.now();
+                if (now - this.lastFpsUpdate >= 1000) {
+                    this.fps = Math.round(this.frameCount * 1000 / (now - this.lastFpsUpdate));
+                    this.frameCount = 0;
+                    this.lastFpsUpdate = now;
+                    
+                    const fpsEl = document.getElementById('fps');
+                    if (fpsEl) {
+                        fpsEl.textContent = this.fps;
+                        fpsEl.style.color = this.fps >= 50 ? '#4caf50' : (this.fps >= 30 ? '#ff9800' : '#f44336');
+                    }
+                }
+            }
+        }
+        
+        window.addEventListener('DOMContentLoaded', () => {
+            new TrafficVisualization();
+        });
+    </script>
+</body>
+</html>
